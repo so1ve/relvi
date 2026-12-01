@@ -58,9 +58,11 @@ impl EmojiPage {
             .max_width_chars(32)
             .css_classes(["pane-title"])
             .build();
-        let shortcode = Label::new(None);
-        shortcode.set_xalign(0.0);
-        shortcode.add_css_class("result-subtitle");
+        let shortcode = Label::builder()
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["result-subtitle"])
+            .build();
 
         let detail = GtkBox::new(Orientation::Vertical, 2);
         detail.set_hexpand(true);

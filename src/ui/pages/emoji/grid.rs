@@ -27,7 +27,10 @@ impl EmojiGrid {
         let factory = SignalListItemFactory::new();
         factory.connect_setup(|_, object| {
             let item = object.downcast_ref::<ListItem>().unwrap();
-            let label = Label::builder().css_classes(["emoji-cell"]).build();
+            let label = Label::builder()
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["emoji-cell"])
+                .build();
             item.set_child(Some(&label));
 
             item.connect_item_notify(move |item| {

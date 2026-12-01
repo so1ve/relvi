@@ -119,7 +119,8 @@ impl Shell {
             #[upgrade_or]
             None,
             move |overlay, child| {
-                let width = width.get().min(overlay.width());
+                let min_width = child.measure(Orientation::Horizontal, -1).0;
+                let width = width.get().max(min_width).min(overlay.width());
                 let height = child.measure(Orientation::Vertical, width).1;
                 let top = ((overlay.height() - anchor_height) / 2).max(0);
 
