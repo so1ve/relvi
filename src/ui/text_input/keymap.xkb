@@ -4,6 +4,7 @@ xkb_keymap {
         minimum = 8;
         maximum = 255;
         <LCTL> = 37;
+        <LFSH> = 50;
         <AB04> = 55;
     };
     xkb_types "relvi" {
@@ -11,11 +12,25 @@ xkb_keymap {
             modifiers = None;
             map[None] = Level1;
         };
+        type "TWO_LEVEL" {
+            modifiers = Shift;
+            map[None] = Level1;
+            map[Shift] = Level2;
+        };
     };
-    xkb_compatibility "relvi" {};
+    xkb_compatibility "relvi" {
+        interpret Control_L {
+            action = SetMods(modifiers=Control);
+        };
+        interpret Shift_L {
+            action = SetMods(modifiers=Shift);
+        };
+    };
     xkb_symbols "relvi" {
         key <LCTL> { type = "ONE_LEVEL", [ Control_L ] };
-        key <AB04> { type = "ONE_LEVEL", [ v ] };
+        key <LFSH> { type = "ONE_LEVEL", [ Shift_L ] };
+        key <AB04> { type = "TWO_LEVEL", [ v, V ] };
         modifier_map Control { <LCTL> };
+        modifier_map Shift { <LFSH> };
     };
 };

@@ -1091,6 +1091,7 @@ dependencies = [
  "tracing-subscriber",
  "wayland-client",
  "wayland-protocols-misc",
+ "wayland-protocols-wlr",
  "wl-clipboard-watch",
 ]
 

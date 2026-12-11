@@ -39,6 +39,8 @@ pub struct EmojiPage {
     grid: EmojiGrid,
     picker: Rc<Picker>,
     preserved: Cell<Option<&'static Emoji>>,
+    enter_pressed: Cell<bool>,
+    pending_insert: Cell<bool>,
     name: Label,
     shortcode: Label,
     tone: Button,
@@ -107,6 +109,8 @@ impl EmojiPage {
             grid,
             picker: Picker::new(),
             preserved: Cell::new(None),
+            enter_pressed: Cell::new(false),
+            pending_insert: Cell::new(false),
             name,
             shortcode,
             tone,
@@ -154,7 +158,20 @@ impl EmojiPage {
             glib::Propagation::Proceed,
             move |controller, key, _, modifiers| page.key_pressed(controller, key, modifiers)
         ));
+        keys.connect_key_released(glib::clone!(
+            #[weak]
+            page,
+            move |_, key, _, _| page.key_released(key)
+        ));
         page.root.add_controller(keys);
+        page.root.connect_unmap(glib::clone!(
+            #[weak]
+            page,
+            move |_| {
+                page.enter_pressed.set(false);
+                page.pending_insert.set(false);
+            }
+        ));
 
         page.picker.connect_results(glib::clone!(
             #[weak]
@@ -178,6 +195,12 @@ impl EmojiPage {
                         "No emoji found"
                     },
                 );
+
+                if page.pending_insert.replace(false)
+                    && let Some(emoji) = page.grid.selected()
+                {
+                    page.insert(emoji);
+                }
             }
         ));
 
@@ -186,6 +209,7 @@ impl EmojiPage {
 
     fn refresh(&self, selected: Option<&'static Emoji>) {
         self.preserved.set(selected);
+        self.pending_insert.set(false);
         self.copy.set_sensitive(false);
         self.picker
             .search(&self.search.text(), self.categories.selected());
@@ -220,7 +244,7 @@ impl EmojiPage {
     }
 
     fn insert(self: &Rc<Self>, emoji: &'static Emoji) {
-        if self.picker.is_pending() {
+        if !self.root.is_sensitive() || self.picker.is_pending() {
             return;
         }
 
@@ -274,12 +298,12 @@ impl EmojiPage {
         let input = self.search.delegate().unwrap();
         keybindings! {
             key, modifiers;
-            Escape => self.root.activate_action("win.hide", None).unwrap(),
-            Return | KP_Enter => {
-                if let Some(emoji) = self.grid.selected() {
-                    self.insert(emoji);
-                }
+            Escape => {
+                self.enter_pressed.set(false);
+                self.pending_insert.set(false);
+                self.root.activate_action("win.hide", None).unwrap();
             },
+            Return | KP_Enter => self.enter_pressed.set(true),
             Ctrl + C => self.copy_selected(),
             Down | Ctrl + J | Ctrl + N => self.grid.move_rows(1),
             Up | Ctrl + K | Ctrl + P => self.grid.move_rows(-1),
@@ -313,6 +337,17 @@ impl EmojiPage {
 
         glib::Propagation::Stop
     }
+
+    fn key_released(self: &Rc<Self>, key: gdk::Key) {
+        if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) && self.enter_pressed.replace(false)
+        {
+            if self.picker.is_pending() {
+                self.pending_insert.set(true);
+            } else if let Some(emoji) = self.grid.selected() {
+                self.insert(emoji);
+            }
+        }
+    }
 }
 
 impl Page for EmojiPage {
@@ -325,6 +360,8 @@ impl Page for EmojiPage {
     }
 
     fn present(&self) {
+        self.enter_pressed.set(false);
+        self.pending_insert.set(false);
         self.search.set_text("");
         self.categories.reset();
         self.refresh(None);

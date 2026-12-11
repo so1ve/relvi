@@ -30,7 +30,12 @@ fn create_window(application: &Application) -> ApplicationWindow {
             .activate(|window: &ApplicationWindow, _, _| window.set_visible(false))
             .build(),
         gio::ActionEntry::builder("show")
-            .activate(|window: &ApplicationWindow, _, _| window.present())
+            .activate(|window: &ApplicationWindow, _, _| {
+                if window.is_layer_window() {
+                    window.set_keyboard_mode(KeyboardMode::Exclusive);
+                }
+                window.present();
+            })
             .build(),
     ]);
 
@@ -147,6 +152,9 @@ impl Shell {
         let page = self.page(kind);
         self.width.set(page.width());
         self.stack.set_visible_child(page.widget());
+        if self.window.is_layer_window() {
+            self.window.set_keyboard_mode(KeyboardMode::Exclusive);
+        }
         self.window.present();
         page.present();
     }

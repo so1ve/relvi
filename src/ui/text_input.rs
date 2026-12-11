@@ -13,6 +13,10 @@ pub async fn paste(widget: &impl IsA<Widget>) -> Result<(), Box<dyn Error + Send
         return Err("Automatic insertion requires a Wayland layer-shell window".into());
     }
 
+    // Ensure the compositor has processed the clipboard selection while Relvi
+    // still owns keyboard focus.
+    WidgetExt::display(&window).sync();
+
     let result = async {
         set_keyboard_focus(&window, false).await?;
         if !window.is_visible() {
@@ -23,8 +27,12 @@ pub async fn paste(widget: &impl IsA<Widget>) -> Result<(), Box<dyn Error + Send
     }
     .await;
 
-    // Finish the focus handoff before the next queued insertion can copy.
-    set_keyboard_focus(&window, true).await?;
+    // Only reclaim focus when insertion fails and the picker stays visible to
+    // display the error; on success the caller hides the window without
+    // bouncing focus away from the target application.
+    if result.is_err() && window.is_visible() {
+        let _ = set_keyboard_focus(&window, true).await;
+    }
 
     result
 }

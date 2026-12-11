@@ -1,6 +1,7 @@
 mod list;
 mod preview;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gtk::prelude::*;
@@ -24,6 +25,7 @@ pub struct ClipboardPage {
     list: HistoryList,
     preview: Preview,
     session: Rc<Session>,
+    enter_pressed: Cell<bool>,
     count: Label,
     copy: Button,
     remove: Button,
@@ -100,6 +102,7 @@ impl ClipboardPage {
             list,
             preview,
             session,
+            enter_pressed: Cell::new(false),
             count,
             copy,
             remove,
@@ -130,7 +133,17 @@ impl ClipboardPage {
             glib::Propagation::Proceed,
             move |controller, key, _, modifiers| page.key_pressed(controller, key, modifiers)
         ));
+        keys.connect_key_released(glib::clone!(
+            #[weak]
+            page,
+            move |_, key, _, _| page.key_released(key)
+        ));
         page.root.add_controller(keys);
+        page.root.connect_unmap(glib::clone!(
+            #[weak]
+            page,
+            move |_| page.enter_pressed.set(false)
+        ));
 
         page.list.connect_changed(glib::clone!(
             #[weak]
@@ -203,7 +216,7 @@ impl ClipboardPage {
     }
 
     fn insert_selected(self: &Rc<Self>) {
-        if !self.copy_selected() {
+        if !self.root.is_sensitive() || !self.copy_selected() {
             return;
         }
 
@@ -239,8 +252,11 @@ impl ClipboardPage {
     ) -> glib::Propagation {
         keybindings! {
             key, modifiers;
-            Escape => self.root.activate_action("win.hide", None).unwrap(),
-            Return | KP_Enter => self.insert_selected(),
+            Escape => {
+                self.enter_pressed.set(false);
+                self.root.activate_action("win.hide", None).unwrap();
+            },
+            Return | KP_Enter => self.enter_pressed.set(true),
             Ctrl + C if self.list.selected().is_some() => {
                 self.copy_selected();
             },
@@ -270,6 +286,13 @@ impl ClipboardPage {
         }
 
         glib::Propagation::Stop
+    }
+
+    fn key_released(self: &Rc<Self>, key: gdk::Key) {
+        if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter) && self.enter_pressed.replace(false)
+        {
+            self.insert_selected();
+        }
     }
 
     fn remove_selected(&self) {
@@ -315,6 +338,7 @@ impl Page for ClipboardPage {
     }
 
     fn present(&self) {
+        self.enter_pressed.set(false);
         self.search.set_text("");
         self.refresh(None);
         self.search.grab_focus();
