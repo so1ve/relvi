@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4](https://github.com/so1ve/relvi/compare/relvi-v0.1.3...relvi-v0.1.4) - 2026-12-11
+
+### Fixed
+
+- improve automatic paste reliability and terminal support
+- prevent emoji picker from overflowing palette width
+
+### Other
+
+- *(deps)* update rust crate serde to v1.0.230 ([#29](https://github.com/so1ve/relvi/pull/29))
+- *(deps)* update rust crate serde_json to v1.0.157 ([#28](https://github.com/so1ve/relvi/pull/28))
+- *(deps)* update rust crate ureq to v3.6.0 ([#27](https://github.com/so1ve/relvi/pull/27))
+- *(deps)* update rust crate clap to v4.6.10 ([#26](https://github.com/so1ve/relvi/pull/26))
+- pin firn@v1 and push explicit build outputs
+- migrate binary cache from oranc to firn
+
 ## [0.1.3](https://github.com/so1ve/relvi/compare/relvi-v0.1.2...relvi-v0.1.3) - 2026-11-22
 
 ### Added
