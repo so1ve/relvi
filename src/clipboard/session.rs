@@ -1,10 +1,11 @@
 use std::cell::{Ref, RefCell};
+use std::error::Error;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 
-use super::{Entry, History, watch};
+use super::{ClipboardWriter, Entry, History, watch};
 
 enum State {
     Loading,
@@ -21,6 +22,7 @@ type Changed = Box<dyn Fn(Change)>;
 
 pub struct Session {
     state: RefCell<State>,
+    writer: RefCell<ClipboardWriter>,
     changed: RefCell<Option<Changed>>,
 }
 
@@ -28,6 +30,7 @@ impl Session {
     pub fn new() -> Rc<Self> {
         let session = Rc::new(Self {
             state: RefCell::new(State::Loading),
+            writer: RefCell::new(ClipboardWriter::new()),
             changed: RefCell::new(None),
         });
         let weak = Rc::downgrade(&session);
@@ -77,6 +80,10 @@ impl Session {
         });
 
         (total, matches)
+    }
+
+    pub fn copy(&self, entry: &Entry, clipboard: &gdk::Clipboard) -> Result<(), Box<dyn Error>> {
+        self.writer.borrow_mut().copy(entry, clipboard)
     }
 
     pub fn record(&self, entry: Arc<Entry>) {

@@ -1,5 +1,4 @@
 mod history;
-mod serve;
 mod session;
 mod watch;
 
@@ -9,6 +8,7 @@ use std::sync::Arc;
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use wl_clipboard_watch::Writer;
 
 pub use self::history::History;
 pub use self::session::{Change, Session};
@@ -27,10 +27,48 @@ const TEXT_MIME_TYPES: [&str; 5] = [
     "TEXT",
 ];
 
+enum ClipboardWriter {
+    Uninitialized,
+    Connected(Writer),
+    Unavailable,
+}
+
+impl ClipboardWriter {
+    const fn new() -> Self {
+        Self::Uninitialized
+    }
+
+    fn copy(&mut self, entry: &Entry, clipboard: &gdk::Clipboard) -> Result<(), Box<dyn Error>> {
+        let selection = offers(entry)?;
+        if matches!(self, Self::Uninitialized) {
+            *self = match Writer::connect() {
+                Ok(writer) => Self::Connected(writer),
+                Err(_) => Self::Unavailable,
+            };
+        }
+
+        match self {
+            Self::Connected(writer) => {
+                if let Err(error) = writer.set(selection) {
+                    *self = Self::Uninitialized;
+
+                    return Err(error.into());
+                }
+            }
+            Self::Unavailable => {
+                clipboard.set_content(Some(&content_provider(&selection)))?;
+            }
+            Self::Uninitialized => unreachable!(),
+        }
+
+        Ok(())
+    }
+}
+
 #[derive(Clone)]
 pub struct Format {
     pub mime_type: String,
-    pub bytes: glib::Bytes,
+    pub bytes: Arc<[u8]>,
 }
 
 pub struct FormatCollector {
@@ -69,7 +107,7 @@ impl FormatCollector {
         self.seen.insert(mime_type.clone());
         self.formats.push(Format {
             mime_type,
-            bytes: glib::Bytes::from_owned(bytes),
+            bytes: Arc::from(bytes),
         });
     }
 
@@ -180,53 +218,48 @@ fn is_valid_mime_type(mime_type: &str) -> bool {
             .any(|byte| matches!(byte, 0 | b'\r' | b'\n'))
 }
 
-fn offers(entry: &Entry) -> Result<Vec<(String, glib::Bytes)>, Box<dyn Error>> {
+type Offer = (String, Arc<[u8]>);
+
+fn offers(entry: &Entry) -> Result<Vec<Offer>, Box<dyn Error>> {
     let mut result = Vec::with_capacity(entry.formats.len() + TEXT_MIME_TYPES.len() + 2);
 
     match &entry.content {
         Content::Text(text) => {
             for format in &entry.formats {
-                result.push((format.mime_type.clone(), format.bytes.clone()));
+                result.push((format.mime_type.clone(), Arc::clone(&format.bytes)));
             }
-            let text_bytes = glib::Bytes::from(text.as_bytes());
+            let text_bytes: Arc<[u8]> = Arc::from(text.as_bytes());
             for mime_type in TEXT_MIME_TYPES {
-                result.push((mime_type.to_owned(), text_bytes.clone()));
+                result.push((mime_type.to_owned(), Arc::clone(&text_bytes)));
             }
         }
         Content::Image(image) => {
-            result.push((image.mime_type.clone(), image.bytes.clone()));
+            result.push((image.mime_type.clone(), Arc::from(image.bytes.as_ref())));
             if !image.mime_type.eq_ignore_ascii_case("image/png") {
                 let png = image.full_texture()?.save_to_png_bytes();
-                result.push(("image/png".to_owned(), png));
+                result.push(("image/png".to_owned(), Arc::from(png.as_ref())));
             }
             for format in &entry.formats {
-                result.push((format.mime_type.clone(), format.bytes.clone()));
+                result.push((format.mime_type.clone(), Arc::clone(&format.bytes)));
             }
         }
     }
 
-    result.push((INTERNAL_MIME_TYPE.to_owned(), glib::Bytes::from_static(&[])));
+    result.push((INTERNAL_MIME_TYPE.to_owned(), Arc::from([])));
 
     Ok(result)
 }
 
-fn content_provider(selection: &[(String, glib::Bytes)]) -> gdk::ContentProvider {
+fn content_provider(selection: &[Offer]) -> gdk::ContentProvider {
     let providers: Vec<_> = selection
         .iter()
         .filter(|(mime_type, _)| mime_type.contains('/'))
-        .map(|(mime_type, bytes)| gdk::ContentProvider::for_bytes(mime_type, bytes))
+        .map(|(mime_type, bytes)| {
+            gdk::ContentProvider::for_bytes(mime_type, &glib::Bytes::from(bytes.as_ref()))
+        })
         .collect();
 
     gdk::ContentProvider::new_union(&providers)
-}
-
-pub fn copy(entry: &Entry, clipboard: &gdk::Clipboard) -> Result<(), Box<dyn Error>> {
-    let selection = offers(entry)?;
-    if let serve::Outcome::Unavailable(selection) = serve::set_selection(selection)? {
-        clipboard.set_content(Some(&content_provider(&selection)))?;
-    }
-
-    Ok(())
 }
 
 #[cfg(test)]
@@ -312,11 +345,11 @@ mod tests {
             vec![
                 Format {
                     mime_type: "QQ_Unicode_RichEdit_Format".into(),
-                    bytes: glib::Bytes::from_static(b"<QQRichEditFormat/>"),
+                    bytes: Arc::from(b"<QQRichEditFormat/>".as_slice()),
                 },
                 Format {
                     mime_type: "text/html".into(),
-                    bytes: glib::Bytes::from_static("<span>[微笑]</span>".as_bytes()),
+                    bytes: Arc::from("<span>[微笑]</span>".as_bytes()),
                 },
             ],
         )

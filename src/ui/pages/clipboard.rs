@@ -14,7 +14,7 @@ use tracing::error;
 use self::list::HistoryList;
 use self::preview::Preview;
 use super::Page;
-use crate::clipboard::{self, Change, Session};
+use crate::clipboard::{Change, Session};
 use crate::ui::components::{button, search_field, toolbar};
 use crate::ui::keybindings::keybindings;
 use crate::ui::text_input;
@@ -201,7 +201,7 @@ impl ClipboardPage {
             return false;
         };
 
-        if let Err(error) = clipboard::copy(&entry, &self.root.clipboard()) {
+        if let Err(error) = self.session.copy(&entry, &self.root.clipboard()) {
             error!(%error, "Could not copy clipboard entry");
             self.error
                 .set_tooltip_text(Some(&format!("Could not copy entry: {error}")));

@@ -201,8 +201,6 @@ impl ClipboardStore {
 mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    use gtk::glib;
-
     use super::*;
 
     fn temp_store_path(name: &str) -> PathBuf {
@@ -226,11 +224,11 @@ mod tests {
                 vec![
                     Format {
                         mime_type: "QQ_Unicode_RichEdit_Format".into(),
-                        bytes: glib::Bytes::from_static(qq_payload),
+                        bytes: Arc::from(qq_payload.as_slice()),
                     },
                     Format {
                         mime_type: "text/html".into(),
-                        bytes: glib::Bytes::from_static(html_payload),
+                        bytes: Arc::from(html_payload.as_slice()),
                     },
                 ],
             )
