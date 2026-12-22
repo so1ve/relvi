@@ -1,4 +1,5 @@
 mod keyboard;
+mod target;
 
 use std::error::Error;
 use std::time::Duration;
@@ -23,13 +24,16 @@ pub async fn paste(widget: &impl IsA<Widget>) -> Result<(), Box<dyn Error + Send
             return Err("Picker closed before insertion".into());
         }
 
-        gio::spawn_blocking(keyboard::paste).await.unwrap()
+        gio::spawn_blocking(|| {
+            let (app_id, focused_at) = target::wait_for_app_id()?;
+
+            keyboard::paste(app_id.as_deref(), focused_at)
+        })
+        .await
+        .unwrap()
     }
     .await;
 
-    // Only reclaim focus when insertion fails and the picker stays visible to
-    // display the error; on success the caller hides the window without
-    // bouncing focus away from the target application.
     if result.is_err() && window.is_visible() {
         let _ = set_keyboard_focus(&window, true).await;
     }

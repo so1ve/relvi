@@ -6,7 +6,49 @@ use gtk::gdk_pixbuf::Pixbuf;
 use tracing::{debug, error, warn};
 use wl_clipboard_watch::{Config, Event, Transfer, Watcher};
 
-use super::{Entry, MAX_IMAGE_BYTES};
+use super::{Entry, FormatCollector, MAX_IMAGE_BYTES};
+
+fn is_x11_meta_target(mime_type: &str) -> bool {
+    matches!(
+        mime_type,
+        "TARGETS"
+            | "MULTIPLE"
+            | "TIMESTAMP"
+            | "SAVE_TARGETS"
+            | "DELETE"
+            | "INSERT_SELECTION"
+            | "INSERT_PROPERTY"
+            | "ATOM"
+            | "ATOM_PAIR"
+            | "COMPOUND_TEXT"
+    )
+}
+
+fn is_plain_text_mime(mime_type: &str) -> bool {
+    let base = mime_type.split(';').next().unwrap_or(mime_type).trim();
+
+    base.eq_ignore_ascii_case("text/plain")
+        || matches!(mime_type, "UTF8_STRING" | "STRING" | "TEXT")
+}
+
+fn should_capture_extra(mime_type: &str, primary_is_image: bool) -> bool {
+    if is_x11_meta_target(mime_type)
+        || mime_type.eq_ignore_ascii_case(super::INTERNAL_MIME_TYPE)
+        || mime_type.eq_ignore_ascii_case("x-kde-passwordManagerHint")
+    {
+        return false;
+    }
+
+    if primary_is_image {
+        let base = mime_type.split(';').next().unwrap_or(mime_type).trim();
+
+        !base
+            .get(..6)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("image/"))
+    } else {
+        !is_plain_text_mime(mime_type)
+    }
+}
 
 pub fn watch() -> async_channel::Receiver<Result<Arc<Entry>, String>> {
     let (updates, events) = async_channel::bounded(8);
@@ -32,7 +74,7 @@ pub fn watch() -> async_channel::Receiver<Result<Arc<Entry>, String>> {
 
         debug!("Clipboard monitoring started");
 
-        while !updates.is_closed() {
+        'selections: while !updates.is_closed() {
             let selection = match watcher.next_event() {
                 Ok(Event::Selection(selection)) => selection,
                 Ok(Event::Cleared) => continue,
@@ -57,6 +99,7 @@ pub fn watch() -> async_channel::Receiver<Result<Arc<Entry>, String>> {
                     .find(|mime| mime.eq_ignore_ascii_case(preferred))
             };
             let image_type = image_types.iter().find_map(|mime| offered(mime));
+            let primary_is_image = image_type.is_some();
             let mime_type = image_type.or_else(|| {
                 ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
                     .into_iter()
@@ -76,12 +119,34 @@ pub fn watch() -> async_channel::Receiver<Result<Arc<Entry>, String>> {
                 }
             };
 
-            let decoded = if image_type.is_some() {
-                Entry::from_image(bytes)
+            let mut formats = FormatCollector::new();
+            for extra_mime in selection.mime_types() {
+                if formats.is_full() {
+                    break;
+                }
+                if extra_mime == mime_type
+                    || !should_capture_extra(extra_mime, primary_is_image)
+                    || !formats.accepts(extra_mime)
+                {
+                    continue;
+                }
+
+                match watcher.receive(&selection, extra_mime) {
+                    Ok(Transfer::Complete(data)) => formats.push(extra_mime.clone(), data),
+                    Ok(Transfer::Stale) => continue 'selections,
+                    Err(error) => {
+                        warn!(%error, mime_type = extra_mime, "Could not read extra clipboard format");
+                    }
+                }
+            }
+
+            let formats = formats.finish();
+            let decoded = if primary_is_image {
+                Entry::from_image(bytes, formats)
             } else {
                 String::from_utf8(bytes)
                     .map_err(Into::into)
-                    .and_then(|text| Entry::from_text(text.into()))
+                    .and_then(|text| Entry::from_text(text.into(), formats))
             };
 
             let entry = match decoded {

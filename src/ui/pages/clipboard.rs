@@ -201,7 +201,7 @@ impl ClipboardPage {
             return false;
         };
 
-        if let Err(error) = clipboard::copy(&entry.content, &self.root.clipboard()) {
+        if let Err(error) = clipboard::copy(&entry, &self.root.clipboard()) {
             error!(%error, "Could not copy clipboard entry");
             self.error
                 .set_tooltip_text(Some(&format!("Could not copy entry: {error}")));
