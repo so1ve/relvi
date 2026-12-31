@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5](https://github.com/so1ve/relvi/compare/relvi-v0.1.4...relvi-v0.1.5) - 2026-12-31
+
+### Other
+
+- *(deps)* update rust crate serde_json to v1.0.158 ([#34](https://github.com/so1ve/relvi/pull/34))
+- *(deps)* update rust crate ureq to v3.6.1 ([#33](https://github.com/so1ve/relvi/pull/33))
+- *(deps)* update rust crate rustix to v1.1.7 ([#31](https://github.com/so1ve/relvi/pull/31))
+
 ## [0.1.4](https://github.com/so1ve/relvi/compare/relvi-v0.1.3...relvi-v0.1.4) - 2026-12-22
 
 ### Added
